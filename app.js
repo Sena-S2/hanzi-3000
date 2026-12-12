@@ -79,6 +79,7 @@
   var KEY_RATE = 'speech_rate';
   var KEY_START_MODE = 'start_mode';   // 'continue' | 'manual'
   var KEY_START_ID = 'start_id';       // 직접 선택으로 고른 시작 한자 id
+  var KEY_VOCAB = 'vocab_ids';         // 나만의 단어장에 담은 한자 id 배열 (담은 순서)
   var START_CONTINUE = 'continue';
   var START_MANUAL = 'manual';
   var learned = {};          // { [id]: true } — localStorage 키 learned:{id}
@@ -105,6 +106,68 @@
       if (learned[id]) { delete learned[id]; learnedCount = Math.max(learnedCount - 1, 0); }
       store.remove('learned:' + id);
     }
+  }
+
+  /* ---------------- 나만의 단어장 ---------------- */
+  /* 저장·불러오기를 이 함수들에 모아 둔다. 나중에 클라우드 로그인 동기화를 붙일 때
+     이 부분만 서버 호출로 바꾸면 화면 코드는 그대로 쓸 수 있다.
+     담은 순서를 그대로 유지하고, 없는 한자 id나 중복은 읽을 때 걸러 낸다. */
+  var vocabIds = [];
+  var vocabMap = {};
+
+  function normalizeVocab(value) {
+    var list = value;
+    if (typeof list === 'string') {
+      try { list = JSON.parse(list); } catch (e) { list = null; }
+    }
+    if (!Array.isArray(list)) return [];
+    var out = [];
+    var seen = {};
+    for (var i = 0; i < list.length; i++) {
+      var id = typeof list[i] === 'number' ? list[i] : parseInt(list[i], 10);
+      if (!id || !CHAR_BY_ID[id] || seen[id]) continue;
+      seen[id] = true;
+      out.push(id);
+    }
+    return out;
+  }
+
+  function applyVocab(value) {
+    vocabIds = normalizeVocab(value);
+    vocabMap = {};
+    for (var i = 0; i < vocabIds.length; i++) vocabMap[vocabIds[i]] = true;
+  }
+
+  function getVocabIds() {
+    return vocabIds.slice();
+  }
+
+  function isInVocab(id) { return !!vocabMap[id]; }
+
+  function vocabCount() { return vocabIds.length; }
+
+  function saveVocabIds(list) {
+    applyVocab(list);
+    store.set(KEY_VOCAB, JSON.stringify(vocabIds));
+  }
+
+  /* 담겨 있으면 빼고, 없으면 맨 뒤에 담는다. 담았으면 true. */
+  function toggleVocabId(id) {
+    if (!CHAR_BY_ID[id]) return false;
+    var next = getVocabIds();
+    var at = next.indexOf(id);
+    if (at >= 0) next.splice(at, 1);
+    else next.push(id);
+    saveVocabIds(next);
+    return at < 0;
+  }
+
+  function removeVocabId(id) {
+    saveVocabIds(getVocabIds().filter(function (item) { return item !== id; }));
+  }
+
+  function loadVocab() {
+    applyVocab(store.get(KEY_VOCAB));
   }
 
   /* ---------------- 날짜 ---------------- */
@@ -373,6 +436,10 @@
     speaker: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3l4.5 3.8V5.7L7 9.5H4z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6"/><path d="M18 6.6a7.6 7.6 0 0 1 0 10.8"/></svg>',
     speakerSmall: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3l4.5 3.8V5.7L7 9.5H4z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6"/></svg>',
     check: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 12.5 4.8 4.8L19.5 7"/></svg>',
+    star: '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 3.4l2.55 5.35 5.85.7-4.35 4.05 1.15 5.75L12 16.4l-5.2 2.85 1.15-5.75L3.6 9.45l5.85-.7z"/></svg>',
+    starOutline: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.4l2.55 5.35 5.85.7-4.35 4.05 1.15 5.75L12 16.4l-5.2 2.85 1.15-5.75L3.6 9.45l5.85-.7z"/></svg>',
+    starSmall: '<svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 3.4l2.55 5.35 5.85.7-4.35 4.05 1.15 5.75L12 16.4l-5.2 2.85 1.15-5.75L3.6 9.45l5.85-.7z"/></svg>',
+    trash: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7.2h14"/><path d="M9.6 7.2V5.4h4.8v1.8"/><path d="M7.2 7.2l.8 11.9h8l.8-11.9"/><path d="M10.6 10.4v5.6M13.4 10.4v5.6"/></svg>',
     checkBig: '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 12.5 4.8 4.8L19.5 7"/></svg>',
     circle: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/></svg>',
     skip: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 6.5 13 12l-7.5 5.5z"/><path d="M18.5 6v12"/></svg>',
@@ -471,7 +538,8 @@
 
   function studyBody(entry, isLearnedNow) {
     var hasWord2 = !!entry.word2;
-    return '<button class="char-card" data-act="speak" data-text="' + esc(entry.char) + '" aria-label="' + esc(entry.char) + ' 발음 듣기">'
+    return vocabToggle(entry)
+      + '<button class="char-card" data-act="speak" data-text="' + esc(entry.char) + '" aria-label="' + esc(entry.char) + ' 발음 듣기">'
       + (isLearnedNow ? '<span class="char-stamp">암기 완료</span>' : '')
       + '<span class="char-glyph">' + esc(entry.char) + '</span>'
       + '<span class="char-pinyin">' + esc(entry.pinyin) + '</span>'
@@ -493,6 +561,29 @@
       + metaChip('학년', entry.grade)
       + metaChip('번호', '#' + entry.id)
       + '</div>';
+  }
+
+  /* ---------------- 나만의 단어장 조각 ---------------- */
+  function vocabToggle(entry) {
+    var on = isInVocab(entry.id);
+    return '<div class="vocab-row">'
+      + '<button class="vocab-toggle' + (on ? ' is-on' : '') + '" data-act="toggle-vocab" data-id="' + entry.id + '" aria-pressed="' + (on ? 'true' : 'false') + '">'
+      + (on ? ICON.star : ICON.starOutline)
+      + '<span>' + (on ? '단어장 저장됨' : '단어장에 추가') + '</span>'
+      + '</button>'
+      + '</div>';
+  }
+
+  function vocabCard() {
+    var n = vocabCount();
+    return '<button class="paper vocab-card" data-act="open-vocab" aria-label="나만의 단어장, ' + (n ? fmt(n) + '자 저장됨' : '아직 담은 한자 없음') + '">'
+      + '<span class="vocab-seal" aria-hidden="true">' + ICON.star + '</span>'
+      + '<span class="vocab-main">'
+      + '<span class="vocab-title">나만의 단어장</span>'
+      + '<span class="vocab-note">' + (n ? fmt(n) + '자 저장됨 · 탭해서 복습' : '아직 담은 한자가 없어요') + '</span>'
+      + '</span>'
+      + '<span class="vocab-go" aria-hidden="true">' + ICON.next + '</span>'
+      + '</button>';
   }
 
   /* ---------------- 시작 위치 고르기 ---------------- */
@@ -597,6 +688,8 @@
       + '<p class="total-note">' + (total - learnedCount > 0 ? '남은 한자 ' + fmt(total - learnedCount) + '자' : '모든 한자를 암기했어요') + '</p>'
       + '</section>'
 
+      + vocabCard()
+
       + '<section class="paper today-card" aria-label="오늘의 학습">'
       + '<div class="today-head">'
       + '<div>'
@@ -633,12 +726,14 @@
   /* ---------------- 목록 ---------------- */
   function cellHtml(entry) {
     var isL = isLearned(entry.id);
+    var inV = isInVocab(entry.id);
     var py = String(entry.pinyin || '').split(' / ')[0];
     return '<button class="hz-cell' + (isL ? ' is-learned' : '') + '" data-act="open-char" data-id="' + entry.id + '" '
-      + 'aria-label="' + esc(entry.char + ', ' + entry.pinyin + ', ' + entry.meaning + (isL ? ', 암기 완료' : '')) + '">'
+      + 'aria-label="' + esc(entry.char + ', ' + entry.pinyin + ', ' + entry.meaning + (isL ? ', 암기 완료' : '') + (inV ? ', 단어장' : '')) + '">'
       + '<span class="hz-char">' + esc(entry.char) + '</span>'
       + '<span class="hz-pinyin">' + esc(py) + '</span>'
       + (isL ? '<span class="hz-check" aria-hidden="true"><svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg></span>' : '')
+      + (inV ? '<span class="hz-vocab" aria-hidden="true">' + ICON.starSmall + '</span>' : '')
       + '</button>';
   }
 
@@ -686,6 +781,116 @@
       + '</section>'
       + '<div id="unitBody">' + unitBody(unit) + '</div>'
       + '</div>';
+  }
+
+  /* ---------------- 나만의 단어장 화면 ---------------- */
+  function vocabItem(entry) {
+    var unit = UNIT_BY_ID[entry.unitId];
+    var py = String(entry.pinyin || '').split(' / ')[0];
+    return '<div class="vocab-item">'
+      + '<button class="vocab-open" data-act="open-char" data-id="' + entry.id + '" aria-label="' + esc(entry.char + ', ' + entry.pinyin + ', ' + entry.meaning + ' 상세 보기') + '">'
+      + '<span class="vocab-char" aria-hidden="true">' + esc(entry.char) + '</span>'
+      + '<span class="vocab-text">'
+      + '<span class="vocab-line"><b class="vocab-py">' + esc(py) + '</b><span class="vocab-mean">' + esc(entry.meaning) + '</span></span>'
+      + '<span class="vocab-unit">' + esc(unit ? unit.title : '') + ' · #' + entry.id + '</span>'
+      + '</span>'
+      + '</button>'
+      + '<button class="vocab-del" data-act="vocab-remove" data-id="' + entry.id + '" aria-label="' + esc(entry.char) + ' 단어장에서 빼기">' + ICON.trash + '</button>'
+      + '</div>';
+  }
+
+  function vocabView() {
+    var ids = getVocabIds();
+    var entries = [];
+    for (var i = 0; i < ids.length; i++) {
+      var entry = CHAR_BY_ID[ids[i]];
+      if (entry) entries.push(entry);
+    }
+
+    var body = entries.length
+      ? '<div class="vocab-list">' + entries.map(vocabItem).join('') + '</div>'
+        + '<p class="vocab-foot">담은 순서대로 보여요. 오른쪽 휴지통을 누르면 바로 빠져요.</p>'
+      : '<div class="paper vocab-empty">'
+        + '<span class="vocab-empty-mark" aria-hidden="true">' + ICON.starOutline + '</span>'
+        + '<p class="vocab-empty-title">아직 담은 한자가 없어요</p>'
+        + '<p class="vocab-empty-text">한자 상세 화면이나 오늘의 학습 화면에서 <b>단어장에 추가</b>를 누르면 여기에 모여요.</p>'
+        + '</div>';
+
+    return '<div class="page">'
+      + topBar({ back: true, title: '나만의 단어장', subtitle: entries.length ? fmt(entries.length) + '자 저장됨' : '아직 비어 있어요' })
+      + '<button class="btn-primary vocab-start" data-act="start-review"' + (entries.length ? '' : ' disabled') + '>'
+      + ICON.star + ' 모아둔 단어 복습 시작'
+      + '</button>'
+      + body
+      + '</div>';
+  }
+
+  /* ---------------- 단어장 복습 ---------------- */
+  var REVIEW = null;
+
+  function startReview() {
+    var ids = getVocabIds();
+    if (!ids.length) {
+      toast('단어장에 담은 한자가 없어요. 한자 화면에서 단어장에 추가를 눌러 보세요.');
+      return;
+    }
+    REVIEW = { ids: ids, index: 0 };
+    pushState();
+    S.view = 'review';
+    S.unitId = null;
+    S.charId = null;
+    Speech.stop();
+    paint(false);
+  }
+
+  function reviewDone(ids) {
+    var known = 0;
+    for (var i = 0; i < ids.length; i++) { if (learned[ids[i]]) known++; }
+    return '<div class="page">'
+      + topBar({ back: true, title: '단어장 복습' })
+      + '<div class="paper celebrate">'
+      + '<div class="celebrate-seal">' + ICON.checkBig + '</div>'
+      + '<p class="celebrate-kicker">나만의 단어장</p>'
+      + '<h2>모아둔 단어 복습 완료</h2>'
+      + '<p class="celebrate-text">단어장에 담은 ' + fmt(ids.length) + '자를 끝까지 넘겼어요.</p>'
+      + '<div class="stats">'
+      + '<div class="stat"><b>' + fmt(ids.length) + '자</b><span>담은 한자</span></div>'
+      + '<div class="stat"><b>' + fmt(known) + '자</b><span>암기 완료</span></div>'
+      + '</div>'
+      + '<button class="btn-primary" data-act="open-vocab">단어장으로</button>'
+      + '<button class="btn-ghost" data-act="home">홈으로</button>'
+      + '</div>'
+      + '</div>';
+  }
+
+  function reviewView() {
+    if (!REVIEW) return vocabView();
+    var ids = REVIEW.ids;
+    var pos = REVIEW.index;
+    if (pos >= ids.length) return reviewDone(ids);
+
+    var entry = CHAR_BY_ID[ids[pos]];
+    if (!entry) { REVIEW.index = pos + 1; return reviewView(); }
+
+    var isL = isLearned(entry.id);
+    var ratio = ids.length ? Math.min(pos / ids.length, 1) : 0;
+
+    return '<div class="page has-bar">'
+      + topBar({
+        back: true,
+        title: '단어장 복습',
+        right: '<span class="goal-pill">' + (pos + 1) + ' / ' + ids.length + '자</span>'
+      })
+      + '<div class="today-progress"><div class="bar"><i style="width:' + pct(ratio) + '%"></i></div></div>'
+      + '<div class="study" style="margin-top:14px">' + studyBody(entry, isL) + '</div>'
+      + '</div>'
+      + '<div class="bottombar"><div class="bottombar-inner">'
+      + '<button class="bar-btn" data-act="review-prev" aria-label="이전 한자"' + (pos > 0 ? '' : ' disabled') + '>' + ICON.back + '</button>'
+      + '<button class="btn-primary learn-toggle' + (isL ? ' is-done' : '') + '" data-act="review-complete">'
+      + (isL ? ICON.check + ' 다음 한자' : ICON.check + ' 암기 완료 · 다음')
+      + '</button>'
+      + '<button class="bar-btn" data-act="review-skip" aria-label="건너뛰기">' + ICON.skip + '</button>'
+      + '</div></div>';
   }
 
   /* ---------------- 한자 상세 ---------------- */
@@ -820,6 +1025,8 @@
     if (S.view === 'unit') html = unitView();
     else if (S.view === 'char') html = charView();
     else if (S.view === 'today') html = todayView();
+    else if (S.view === 'vocab') html = vocabView();
+    else if (S.view === 'review') html = reviewView();
     else html = homeView();
     app.innerHTML = html;
   }
@@ -842,6 +1049,7 @@
 
   function back() {
     Speech.stop();
+    if (S.view === 'review') REVIEW = null;
     var prev = S.history.pop();
     if (!prev) {
       S.view = 'home'; S.unitId = null; S.charId = null; S.filter = 'all';
@@ -975,6 +1183,57 @@
     paint(true);
   }
 
+  function toggleVocab(id) {
+    var entry = CHAR_BY_ID[id];
+    if (!entry) return;
+    var nowIn = toggleVocabId(id);
+    paint(true);
+    toast(nowIn
+      ? entry.char + '를 단어장에 담았어요. 나만의 단어장에서 모아 볼 수 있어요.'
+      : entry.char + '를 단어장에서 뺐어요.');
+  }
+
+  function vocabRemove(id) {
+    var entry = CHAR_BY_ID[id];
+    if (!entry) return;
+    removeVocabId(id);
+    paint(true);
+    toast(entry.char + '를 단어장에서 뺐어요.');
+  }
+
+  function openVocab() {
+    REVIEW = null;
+    S.history = [];
+    S.view = 'vocab';
+    S.unitId = null;
+    S.charId = null;
+    S.filter = 'all';
+    Speech.stop();
+    paint(false);
+  }
+
+  function reviewMove(delta) {
+    if (!REVIEW) return;
+    REVIEW.index = Math.max(REVIEW.index + delta, 0);
+    Speech.stop();
+    paint(false);
+  }
+
+  function reviewComplete() {
+    if (!REVIEW) return;
+    var entry = CHAR_BY_ID[REVIEW.ids[REVIEW.index]];
+    if (entry) {
+      if (!learned[entry.id]) setLearned(entry.id, true);
+      if (S.daily.sessionIds.indexOf(entry.id) !== -1 && S.daily.completedIds.indexOf(entry.id) === -1) {
+        S.daily.completedIds.push(entry.id);
+        writeDay();
+      }
+    }
+    REVIEW.index += 1;
+    Speech.stop();
+    paint(false);
+  }
+
   function moveChar(delta) {
     var unit = UNIT_BY_ID[S.unitId];
     if (!unit) return;
@@ -1042,6 +1301,27 @@
         break;
       case 'open-char':
         openChar(parseInt(btn.getAttribute('data-id'), 10));
+        break;
+      case 'open-vocab':
+        openVocab();
+        break;
+      case 'start-review':
+        startReview();
+        break;
+      case 'toggle-vocab':
+        toggleVocab(parseInt(btn.getAttribute('data-id'), 10));
+        break;
+      case 'vocab-remove':
+        vocabRemove(parseInt(btn.getAttribute('data-id'), 10));
+        break;
+      case 'review-prev':
+        reviewMove(-1);
+        break;
+      case 'review-complete':
+        reviewComplete();
+        break;
+      case 'review-skip':
+        reviewMove(1);
         break;
       case 'filter': {
         var nextFilter = btn.getAttribute('data-filter');
@@ -1121,6 +1401,7 @@
   });
 
   /* ---------------- 시작 ---------------- */
+  loadVocab();
   loadLearned();
   loadSettings();
   loadDay();

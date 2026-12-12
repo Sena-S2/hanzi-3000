@@ -1,7 +1,7 @@
 /* 초등 중국어 한자 — 오프라인 캐시 서비스 워커
    index.html 이 http(s) 로 열렸을 때만 등록된다 (file:// 로 바로 열면 등록하지 않음). */
 
-var CACHE = 'hanzi-3000-v5';
+var CACHE = 'hanzi-3000-v6';
 
 var ASSETS = [
   './',
