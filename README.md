@@ -13,7 +13,7 @@
 | `hanzi-data.js` | 11개 목록 · 2,880자 학습 데이터 |
 | `manifest.webmanifest` | 홈 화면에 추가할 때 쓰는 앱 이름·색·아이콘 정보 |
 | `sw.js` | 오프라인 캐시(한 번 열면 인터넷 없이도 열림) |
-| `icons/` | 앱 아이콘 192·512·maskable·apple-touch(180), 원본 1024 |
+| `icons/` | 앱 아이콘 192·512·maskable·apple-touch(180), 원본 1024 (화이트·인디고) |
 | `tools/make-icons.py` | 아이콘을 다시 만들 때 쓰는 스크립트(웹에 올리지 않아도 됨) |
 
 ## 쓰는 방법
