@@ -4,9 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="초등 중국어 한자 2,880자 — 학년별 11개 목록, 하루 학습 목표, 암기 완료 기록">
-<meta name="theme-color" content="#14110E">
-<meta name="theme-color" content="#F2EADA" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#14110E" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F4F5FB">
 <meta name="application-name" content="초등 중국어 한자">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -21,61 +19,33 @@
 <style>
 :root{
   color-scheme: light;
-  --bg:#F2EADA;
-  --bg-2:#EADFCB;
-  --paper:#FFFBF1;
-  --paper-2:#F8F0DE;
-  --ink:#241C14;
-  --ink-2:#6A5B4A;
-  --ink-3:#9C8B75;
-  --line:#E2D5BE;
-  --line-strong:#D5C4A8;
-  --accent:#A83B29;
-  --accent-ink:#FFF8EE;
-  --red:#A83B29;
-  --red-soft:#F6E2D8;
-  --gold:#A97B22;
-  --gold-soft:#F7EACB;
-  --green:#3D7A52;
-  --green-ink:#2C6340;
-  --green-soft:#E4EFE2;
-  --badge-ink:#FFFDF6;
-  --guide:rgba(168,59,41,.12);
-  --guide-faint:rgba(168,59,41,.06);
-  --guide-line:rgba(168,59,41,.10);
-  --shadow:0 1px 1px rgba(70,48,24,.05), 0 10px 26px -14px rgba(70,48,24,.32);
+  --bg:#F4F5FB;
+  --bg-2:#EBEEF9;
+  --paper:#FFFFFF;
+  --paper-2:#F7F8FC;
+  --ink:#15172B;
+  --ink-2:#666C85;
+  --ink-3:#9AA0B5;
+  --line:#E7E9F2;
+  --line-strong:#D9DDEC;
+  --accent:#4F46E5;
+  --accent-ink:#FFFFFF;
+  --red:#4F46E5;
+  --red-soft:#EEF2FF;
+  --gold:#A9741C;
+  --gold-soft:#FBF1DA;
+  --green:#0E9F6E;
+  --green-ink:#0B7F58;
+  --green-soft:#E7F7F0;
+  --badge-ink:#FFFFFF;
+  --guide:rgba(79,70,229,.13);
+  --guide-faint:rgba(79,70,229,.07);
+  --guide-line:rgba(79,70,229,.11);
+  --shadow:0 1px 1px rgba(27,31,75,.04), 0 10px 24px -14px rgba(27,31,75,.20);
   --display:"Hahmlet","Nanum Myeongjo",serif;
   --ui:"Pretendard",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",system-ui,sans-serif;
   --han:"Hahmlet","Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC",serif;
   --radius:14px;
-}
-@media (prefers-color-scheme: dark){
-  :root{
-    color-scheme: dark;
-    --bg:#14110E;
-    --bg-2:#221C16;
-    --paper:#1F1A15;
-    --paper-2:#26201A;
-    --ink:#F3E9D9;
-    --ink-2:#B7A894;
-    --ink-3:#8B7C6A;
-    --line:#352C24;
-    --line-strong:#453A2F;
-    --accent:#B8523C;
-    --accent-ink:#FFF6EA;
-    --red:#E58B76;
-    --red-soft:#3A241E;
-    --gold:#D8AC66;
-    --gold-soft:#322818;
-    --green:#88C79C;
-    --green-ink:#A8DCB8;
-    --green-soft:#223327;
-    --badge-ink:#121A14;
-    --guide:rgba(229,139,118,.16);
-    --guide-faint:rgba(229,139,118,.08);
-    --guide-line:rgba(229,139,118,.14);
-    --shadow:0 1px 1px rgba(0,0,0,.35), 0 14px 30px -16px rgba(0,0,0,.8);
-  }
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -83,19 +53,12 @@ body{
   margin:0;
   min-height:100dvh;
   background-color:var(--bg);
-  background-image:
-    radial-gradient(120% 70% at 50% -12%, rgba(255,255,255,.55), rgba(255,255,255,0) 62%),
-    repeating-linear-gradient(0deg, rgba(120,90,50,.032) 0 1px, transparent 1px 30px);
+  background-image:none;
   color:var(--ink);
   font-family:var(--ui);
   font-size:15px;
   line-height:1.45;
   -webkit-font-smoothing:antialiased;
-}
-@media (prefers-color-scheme: dark){
-  body{background-image:
-    radial-gradient(120% 70% at 50% -12%, rgba(255,255,255,.05), rgba(255,255,255,0) 60%),
-    repeating-linear-gradient(0deg, rgba(255,240,215,.018) 0 1px, transparent 1px 30px);}
 }
 button{
   font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;
@@ -123,7 +86,7 @@ ul{margin:0;padding:0;list-style:none}
   display:grid;place-items:center;
   background:var(--accent);color:var(--accent-ink);
   font-family:var(--han);font-size:27px;line-height:1;
-  box-shadow:inset 0 0 0 2px rgba(255,248,236,.34), 0 6px 14px -8px rgba(120,40,26,.7);
+  box-shadow:inset 0 0 0 2px rgba(255,255,255,.35), 0 6px 14px -8px rgba(79,70,229,.45);
 }
 .masthead-text{min-width:0}
 .brand{
@@ -199,7 +162,7 @@ ul{margin:0;padding:0;list-style:none}
 .chip:active{transform:scale(.96)}
 .chip.on{
   background:var(--accent);border-color:var(--accent);color:var(--accent-ink);
-  box-shadow:0 5px 12px -7px rgba(120,40,26,.85);
+  box-shadow:0 5px 12px -7px rgba(79,70,229,.75);
 }
 
 .btn-primary{
@@ -207,7 +170,7 @@ ul{margin:0;padding:0;list-style:none}
   width:100%;margin-top:14px;padding:14px 16px;border-radius:11px;
   background:var(--accent);color:var(--accent-ink);
   font-size:15px;font-weight:700;letter-spacing:.01em;
-  box-shadow:0 10px 20px -14px rgba(120,40,26,.95);
+  box-shadow:0 10px 20px -14px rgba(79,70,229,.80);
   transition:transform .1s ease,opacity .1s ease;
 }
 .btn-primary svg{flex:0 0 auto}
@@ -293,7 +256,7 @@ ul{margin:0;padding:0;list-style:none}
   font-size:12.5px;font-weight:600;color:var(--ink-2);white-space:nowrap;
   transition:background .15s,color .15s;
 }
-.segmented button.on{background:var(--paper);color:var(--ink);box-shadow:0 1px 5px rgba(60,40,20,.13)}
+.segmented button.on{background:var(--paper);color:var(--ink);box-shadow:0 1px 5px rgba(27,31,75,.12)}
 .seg-badge{
   padding:1px 5px;border-radius:99px;
   background:var(--paper-2);color:var(--ink-3);
@@ -525,7 +488,7 @@ ul{margin:0;padding:0;list-style:none}
 <body>
 <div id="app" class="app"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<noscript><p style="padding:24px 18px;font-family:system-ui,sans-serif;color:#241C14;background:#F2EADA">이 앱은 자바스크립트가 필요합니다. 브라우저 설정에서 자바스크립트를 켜고 다시 열어 주세요.</p></noscript>
+<noscript><p style="padding:24px 18px;font-family:system-ui,sans-serif;color:#15172B;background:#F4F5FB">이 앱은 자바스크립트가 필요합니다. 브라우저 설정에서 자바스크립트를 켜고 다시 열어 주세요.</p></noscript>
 <script src="hanzi-data.js"></script>
 <script src="app.js"></script>
 <script>
