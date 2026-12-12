@@ -51,11 +51,13 @@
       memory[key] = String(value);
       if (!backend) return;
       try { backend.setItem(key, String(value)); } catch (e) { /* 용량 초과 등 — 이 세션은 메모리 값으로 이어 간다 */ }
+      cloudTouch(key);
     },
     remove: function (key) {
       delete memory[key];
       if (!backend) return;
       try { backend.removeItem(key); } catch (e) {}
+      cloudTouch(key);
     },
     keys: function () {
       var out = [];
@@ -676,6 +678,7 @@
 
     return '<div class="page">'
       + masthead()
+      + cloudBar()
       + '<div class="home-grid">'
       + '<div class="home-left">'
 
@@ -1378,7 +1381,7 @@
   });
 
   document.addEventListener('keydown', function (event) {
-    if (event.key === 'Escape' && S.view !== 'home') {
+    if (event.key === 'Escape' && S.view !== 'home' && !cloudModalOpen()) {
       back();
       return;
     }
@@ -1400,10 +1403,381 @@
     }
   });
 
+  /* ---------------- 클라우드 동기화 ---------------- */
+  /* 아이디·비밀번호로 로그인하면 학습 기록(암기·나만의 단어장·하루 목표·시작 위치·오늘 진행)을
+     클라우드에 올리고, 다른 기기에서 로그인하면 내려받아 합친다.
+     로그인하지 않아도 예전처럼 이 기기에만 저장되어 공부하는 데는 지장이 없다. */
+  var Cloud = window.HANZI_CLOUD || null;
+  var cloudState = {
+    status: '',        // '' | 'syncing' | 'ok' | 'fail'
+    pushing: false,
+    pending: false,
+    applying: false,
+    timer: null,
+    modalMode: 'login',
+    lastError: ''
+  };
+
+  function cloudHas(obj, key) { return Object.prototype.hasOwnProperty.call(obj, key); }
+
+  function cloudSession() {
+    try { return Cloud && Cloud.session ? Cloud.session() : null; } catch (e) { return null; }
+  }
+
+  function cloudStatusText() {
+    if (cloudState.status === 'syncing') return '동기화 중…';
+    if (cloudState.status === 'fail') return '동기화 안 됨 · 기록은 이 기기에';
+    return '동기화됨';
+  }
+
+  /* 이 기기에서 무언가 바뀔 때마다(암기 체크·단어장·설정·오늘 진행) 조금 모아서 한 번 올린다. */
+  function cloudTouch(key) {
+    if (!cloudState || cloudState.applying) return;
+    if (key && key.indexOf('cloud_') === 0) return;
+    if (!cloudSession()) return;
+    if (cloudState.timer) clearTimeout(cloudState.timer);
+    cloudState.timer = setTimeout(function () {
+      cloudState.timer = null;
+      cloudPush(true).then(function () {
+        if (S.view === 'home') paint(true);
+      });
+    }, 900);
+  }
+
+  /* 서버에서 온 목록은 숫자·문자열이 섞일 수 있어 한자 id 로 걸러 낸다. */
+  function cloudNumbers(list, max) {
+    var src = Array.isArray(list) ? list : [];
+    var out = [];
+    var seen = {};
+    for (var i = 0; i < src.length; i++) {
+      var n = typeof src[i] === 'number' ? src[i] : parseInt(src[i], 10);
+      if (!isFinite(n) || !CHAR_BY_ID[n] || seen[n]) continue;
+      seen[n] = true;
+      out.push(n);
+      if (max && out.length >= max) break;
+    }
+    return out;
+  }
+
+  function cloudRow() {
+    var session = cloudSession();
+    if (!session) return null;
+    var ids = [];
+    for (var key in learned) {
+      if (!cloudHas(learned, key)) continue;
+      var n = parseInt(key, 10);
+      if (learned[key] && CHAR_BY_ID[n]) ids.push(n);
+    }
+    ids.sort(function (a, b) { return a - b; });
+    var day = S.daily || { date: todayKey(), sessionIds: [], completedIds: [] };
+    return {
+      user_id: session.user_id,
+      learned_ids: ids,
+      vocab_ids: getVocabIds(),
+      daily_goal: S.goal,
+      start_mode: S.startMode,
+      start_id: S.startId,
+      daily_date: day.date || todayKey(),
+      daily_ids: day.sessionIds.slice(0, 300),
+      daily_done: day.completedIds.slice(0, 300),
+      updated_at: new Date().toISOString()
+    };
+  }
+
+  /* 클라우드 기록을 이 기기에 합친다.
+     암기·단어장은 합집합, 하루 목표·시작 위치는 클라우드에 마지막으로 저장된 값,
+     오늘 진행은 날짜가 오늘일 때만 합친다. */
+  function applyCloudRow(row) {
+    if (!row || typeof row !== 'object') return;
+    cloudState.applying = true;
+    try {
+      cloudNumbers(row.learned_ids).forEach(function (id) {
+        if (!learned[id]) setLearned(id, true);
+      });
+
+      var merged = getVocabIds();
+      cloudNumbers(row.vocab_ids).forEach(function (id) {
+        if (merged.indexOf(id) === -1) merged.push(id);
+      });
+      saveVocabIds(merged);
+
+      var goal = parseInt(row.daily_goal, 10);
+      if (isFinite(goal)) {
+        S.goal = clampGoal(goal);
+        store.set(KEY_GOAL, String(S.goal));
+      }
+      var startId = parseInt(row.start_id, 10);
+      if (row.start_mode === START_MANUAL && CHAR_BY_ID[startId]) {
+        S.startMode = START_MANUAL;
+        S.startId = startId;
+      } else if (row.start_mode === START_CONTINUE) {
+        S.startMode = START_CONTINUE;
+        if (CHAR_BY_ID[startId]) S.startId = startId;
+      }
+      saveStart();
+
+      if (row.daily_date === todayKey() && S.daily) {
+        var sessionIds = cloudNumbers(row.daily_ids, 300);
+        if (!S.daily.sessionIds.length && sessionIds.length) {
+          S.daily.sessionIds = sessionIds;
+          S.daily.index = 0;
+        }
+        cloudNumbers(row.daily_done, 300).forEach(function (id) {
+          if (S.daily.completedIds.indexOf(id) === -1) S.daily.completedIds.push(id);
+        });
+        writeDay();
+      }
+    } finally {
+      cloudState.applying = false;
+    }
+  }
+
+  function cloudPush(quiet) {
+    if (cloudState.pushing) {
+      cloudState.pending = true;
+      return Promise.resolve(false);
+    }
+    var row = cloudRow();
+    if (!row) return Promise.resolve(false);
+    cloudState.pushing = true;
+    cloudState.status = 'syncing';
+    return Cloud.pushRow(row).then(function (res) {
+      cloudState.pushing = false;
+      cloudState.status = res && res.ok ? 'ok' : 'fail';
+      if (!res || !res.ok) cloudState.lastError = Cloud.messageOf(res && res.code ? res.code : 'unknown');
+      if (cloudState.pending) {
+        cloudState.pending = false;
+        return cloudPush(true);
+      }
+      return !!(res && res.ok);
+    }, function () {
+      cloudState.pushing = false;
+      cloudState.status = 'fail';
+      cloudState.lastError = Cloud.messageOf('offline');
+      if (cloudState.pending) { cloudState.pending = false; return cloudPush(true); }
+      return false;
+    });
+  }
+
+  function cloudPull(quiet) {
+    if (!cloudSession()) return Promise.resolve(false);
+    cloudState.status = 'syncing';
+    if (!quiet && S.view === 'home') paint(true);
+    return Cloud.fetchRow().then(function (res) {
+      if (!res || !res.ok) {
+        cloudState.status = 'fail';
+        cloudState.lastError = Cloud.messageOf(res && res.code ? res.code : 'unknown');
+        return false;
+      }
+      applyCloudRow(res.row);
+      cloudState.status = 'ok';
+      return true;
+    }, function () {
+      cloudState.status = 'fail';
+      cloudState.lastError = Cloud.messageOf('offline');
+      return false;
+    }).then(function (ok) {
+      // 합친 결과를 클라우드에도 반영해 두 기기가 같은 상태가 되게 한다.
+      if (!ok) return false;
+      return cloudPush(true).then(function () { return true; });
+    });
+  }
+
+  /* ---- 화면 ---- */
+  function cloudBar() {
+    if (!Cloud || !Cloud.configured) return '';
+    var session = cloudSession();
+    if (!session) {
+      return '<button type="button" class="cloud-bar" data-cloud-act="open">'
+        + '<span class="cloud-mark" aria-hidden="true">&#9729;</span>'
+        + '<span class="cloud-text"><b>클라우드 동기화</b><small>로그인하면 다른 기기에서도 이어서 공부해요</small></span>'
+        + '<span class="cloud-go" aria-hidden="true">' + ICON.arrow + '</span>'
+        + '</button>';
+    }
+    var state = cloudState.status === 'syncing' ? ' is-syncing'
+      : cloudState.status === 'fail' ? ' is-fail' : ' is-on';
+    return '<div class="cloud-bar' + state + '">'
+      + '<span class="cloud-dot" aria-hidden="true"></span>'
+      + '<span class="cloud-text"><b>@' + esc(session.id) + '</b><small>' + esc(cloudStatusText()) + '</small></span>'
+      + '<span class="cloud-actions">'
+      + '<button type="button" class="cloud-link" data-cloud-act="sync">지금 동기화</button>'
+      + '<button type="button" class="cloud-link" data-cloud-act="logout">로그아웃</button>'
+      + '</span>'
+      + '</div>';
+  }
+
+  function cloudModalEl() { return document.getElementById('cloudModal'); }
+
+  function cloudModalOpen() {
+    var modal = cloudModalEl();
+    return !!(modal && !modal.hidden);
+  }
+
+  function cloudSetError(text) {
+    var el = document.getElementById('cloudError');
+    if (!el) return;
+    el.textContent = text || '';
+  }
+
+  function cloudSetMode(mode) {
+    cloudState.modalMode = mode === 'signup' ? 'signup' : 'login';
+    var login = document.getElementById('cloudTabLogin');
+    var signup = document.getElementById('cloudTabSignup');
+    var submit = document.getElementById('cloudSubmit');
+    if (login) {
+      login.classList.toggle('on', cloudState.modalMode === 'login');
+      login.setAttribute('aria-selected', String(cloudState.modalMode === 'login'));
+    }
+    if (signup) {
+      signup.classList.toggle('on', cloudState.modalMode === 'signup');
+      signup.setAttribute('aria-selected', String(cloudState.modalMode === 'signup'));
+    }
+    if (submit) submit.textContent = cloudState.modalMode === 'signup' ? '회원가입' : '로그인';
+    cloudSetError('');
+  }
+
+  function cloudOpenModal(mode) {
+    var modal = cloudModalEl();
+    if (!modal) return;
+    cloudSetMode(mode || 'login');
+    modal.hidden = false;
+    document.body.classList.add('cloud-open');
+    var input = document.getElementById('cloudId');
+    setTimeout(function () { if (input) { try { input.focus(); } catch (e) {} } }, 80);
+  }
+
+  function cloudCloseModal() {
+    var modal = cloudModalEl();
+    if (!modal) return;
+    modal.hidden = true;
+    document.body.classList.remove('cloud-open');
+    var pw = document.getElementById('cloudPw');
+    if (pw) pw.value = '';
+    cloudSetError('');
+  }
+
+  function cloudBusy(on) {
+    var submit = document.getElementById('cloudSubmit');
+    if (!submit) return;
+    submit.disabled = !!on;
+    submit.textContent = on ? '잠시만요…' : (cloudState.modalMode === 'signup' ? '회원가입' : '로그인');
+  }
+
+  function cloudSubmit() {
+    if (!Cloud) return;
+    var idEl = document.getElementById('cloudId');
+    var pwEl = document.getElementById('cloudPw');
+    var id = idEl ? idEl.value : '';
+    var pw = pwEl ? pwEl.value : '';
+
+    if (!Cloud.validId(id)) {
+      cloudSetError(Cloud.messageOf('invalid_id'));
+      if (idEl) { try { idEl.focus(); } catch (e) {} }
+      return;
+    }
+    if (String(pw).length < 6) {
+      cloudSetError(Cloud.messageOf('weak_password'));
+      if (pwEl) { try { pwEl.focus(); } catch (e) {} }
+      return;
+    }
+
+    cloudSetError('');
+    cloudBusy(true);
+    var signingUp = cloudState.modalMode === 'signup';
+    var run = signingUp ? Cloud.signUp(id, pw) : Cloud.signIn(id, pw);
+
+    run.then(function (res) {
+      if (!res || !res.ok) {
+        cloudBusy(false);
+        cloudSetError(Cloud.messageOf(res && res.code ? res.code : 'unknown'));
+        return;
+      }
+      cloudBusy(false);
+      cloudCloseModal();
+      cloudState.status = 'syncing';
+      if (S.view === 'home') paint(true);
+      toast('@' + res.session.id + ' 계정에 연결했어요. 기록을 맞추는 중…');
+      cloudPull(false).then(function (ok) {
+        if (S.view !== 'home') paint(false);
+        else paint(true);
+        toast(ok
+          ? '클라우드와 기록을 맞췄어요. 이제 어느 기기에서든 이어서 공부할 수 있어요.'
+          : (cloudState.lastError || '지금은 클라우드에 연결하지 못했어요. 기록은 이 기기에 그대로 있어요.'));
+      });
+    }, function () {
+      cloudBusy(false);
+      cloudSetError(Cloud.messageOf('offline'));
+    });
+  }
+
+  function cloudLogout() {
+    if (!Cloud) return;
+    if (cloudState.timer) { clearTimeout(cloudState.timer); cloudState.timer = null; }
+    Cloud.signOut();
+    cloudState.status = '';
+    cloudState.lastError = '';
+    if (S.view === 'home') paint(true);
+    toast('로그아웃했어요. 학습 기록은 이 기기에 그대로 남아 있어요.');
+  }
+
+  function cloudSyncNow() {
+    if (!cloudSession()) { cloudOpenModal('login'); return; }
+    cloudState.status = 'syncing';
+    if (S.view === 'home') paint(true);
+    cloudPull(false).then(function (ok) {
+      if (S.view === 'home') paint(true);
+      toast(ok ? '클라우드와 동기화했어요.' : (cloudState.lastError || '지금은 동기화하지 못했어요.'));
+    });
+  }
+
+  (function cloudBind() {
+    var modal = cloudModalEl();
+    if (!modal) return;
+    modal.addEventListener('click', function (event) {
+      if (event.target === modal) cloudCloseModal();
+    });
+    modal.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        cloudSubmit();
+      }
+    });
+  })();
+
+  document.addEventListener('click', function (event) {
+    var node = event.target;
+    var btn = node && node.closest ? node.closest('[data-cloud-act]') : null;
+    if (!btn || btn.disabled) return;
+    var act = btn.getAttribute('data-cloud-act');
+    if (act === 'open') { event.preventDefault(); cloudOpenModal('login'); }
+    else if (act === 'close') { cloudCloseModal(); }
+    else if (act === 'mode') { cloudSetMode(btn.getAttribute('data-mode')); }
+    else if (act === 'submit') { cloudSubmit(); }
+    else if (act === 'sync') { cloudSyncNow(); }
+    else if (act === 'logout') { cloudLogout(); }
+  });
+
   /* ---------------- 시작 ---------------- */
   loadVocab();
   loadLearned();
   loadSettings();
   loadDay();
   render();
+
+  /* 클라우드에 로그인해 둔 상태라면 조용히 최신 기록을 받아 와서 합친다. */
+  if (Cloud && cloudSession()) {
+    cloudState.status = 'syncing';
+    if (S.view === 'home') paint(true);
+    Cloud.restore().then(function (session) {
+      if (!session) {
+        cloudState.status = '';
+        if (S.view === 'home') paint(true);
+        return;
+      }
+      return cloudPull(true).then(function (ok) {
+        if (S.view === 'home') paint(true);
+        if (!ok) toast('지금은 클라우드에 연결하지 못했어요. 기록은 이 기기에 그대로 있어요.');
+      });
+    });
+  }
 })();
