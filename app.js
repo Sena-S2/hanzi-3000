@@ -355,7 +355,7 @@
 
   function masthead() {
     return '<header class="masthead">'
-      + '<div class="seal-mark" aria-hidden="true">漢</div>'
+      + '<div class="seal-mark" aria-hidden="true">汉</div>'
       + '<div class="masthead-text">'
       + '<h1 class="brand">초등 중국어 한자</h1>'
       + '<p class="hero-sub">' + fmt(ALL.length) + '자</p>'
