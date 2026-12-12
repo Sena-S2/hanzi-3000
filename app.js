@@ -77,6 +77,10 @@
 
   var KEY_GOAL = 'daily_goal';
   var KEY_RATE = 'speech_rate';
+  var KEY_START_MODE = 'start_mode';   // 'continue' | 'manual'
+  var KEY_START_ID = 'start_id';       // 직접 선택으로 고른 시작 한자 id
+  var START_CONTINUE = 'continue';
+  var START_MANUAL = 'manual';
   var learned = {};          // { [id]: true } — localStorage 키 learned:{id}
   var learnedCount = 0;
 
@@ -126,6 +130,8 @@
     filter: 'all',
     goal: DEFAULT_GOAL,
     rate: 'normal',
+    startMode: START_CONTINUE,
+    startId: ALL.length ? ALL[0].id : 0,
     daily: null,
     history: []
   };
@@ -188,6 +194,74 @@
     S.goal = isFinite(goal) ? clampGoal(goal) : DEFAULT_GOAL;
     var rate = store.get(KEY_RATE);
     S.rate = rate === 'slow' ? 'slow' : 'normal';
+
+    var startId = parseInt(store.get(KEY_START_ID), 10);
+    if (startId && CHAR_BY_ID[startId]) S.startId = startId;
+    // 시작 위치를 직접 고른 적이 있고 그 한자가 아직 있을 때만 '직접 선택'으로 연다.
+    S.startMode = store.get(KEY_START_MODE) === START_MANUAL && CHAR_BY_ID[S.startId] ? START_MANUAL : START_CONTINUE;
+  }
+
+  /* ---------------- 시작 위치 ---------------- */
+  function startEntry() { return CHAR_BY_ID[S.startId] || null; }
+
+  function startUnit() {
+    var entry = startEntry();
+    return (entry && UNIT_BY_ID[entry.unitId]) || UNITS[0] || null;
+  }
+
+  function unitOrderLabel(entry) {
+    var unit = entry ? UNIT_BY_ID[entry.unitId] : null;
+    var at = unit ? findIndexById(unit.chars, entry.id) : -1;
+    return (at >= 0 ? at + 1 : entry.id) + '번째';
+  }
+
+  function startPreview() {
+    var entry = startEntry();
+    if (!entry) return '처음부터';
+    var unit = UNIT_BY_ID[entry.unitId];
+    return (unit ? unit.title + ' ' : '') + unitOrderLabel(entry) + ' · ' + entry.char + ' (#' + entry.id + ')';
+  }
+
+  function saveStart() {
+    store.set(KEY_START_MODE, S.startMode);
+    store.set(KEY_START_ID, String(S.startId));
+  }
+
+  function sessionStartId() {
+    return S.startMode === START_MANUAL ? S.startId : 0;
+  }
+
+  /* 오늘 학습 큐 — 시작 위치부터 전체 순서대로 미암기 한자를 목표만큼 뽑는다.
+     지정한 위치 뒤의 한자를 이미 다 외웠다면 그 위치부터 순서대로 채워 빈 화면이 되지 않게 한다. */
+  function buildSession(startId) {
+    var remaining = Math.max(S.goal - S.daily.completedIds.length, 0);
+    var ids = [];
+    if (remaining <= 0) return ids;
+
+    var completedMap = {};
+    S.daily.completedIds.forEach(function (id) { completedMap[id] = true; });
+
+    var from = startId ? findIndexById(ALL, startId) : 0;
+    if (from < 0) from = 0;
+    var i;
+    for (i = from; i < ALL.length && ids.length < remaining; i++) {
+      var entry = ALL[i];
+      if (!learned[entry.id] && !completedMap[entry.id]) ids.push(entry.id);
+    }
+    if (!ids.length && startId) {
+      for (i = from; i < ALL.length && ids.length < remaining; i++) {
+        if (!completedMap[ALL[i].id]) ids.push(ALL[i].id);
+      }
+    }
+    return ids;
+  }
+
+  function rebuildToday() {
+    // 시작 위치가 바뀌면 오늘 세션이 이미 만들어져 있어도 새 위치로 다시 짠다. 오늘 암기 기록은 그대로 둔다.
+    if (!S.daily || !S.daily.sessionIds.length) return;
+    S.daily.sessionIds = buildSession(sessionStartId());
+    S.daily.index = 0;
+    writeDay();
   }
 
   /* ---------------- 발음 ---------------- */
@@ -421,6 +495,59 @@
       + '</div>';
   }
 
+  /* ---------------- 시작 위치 고르기 ---------------- */
+  function startModeButton(mode, label) {
+    var on = S.startMode === mode;
+    return '<button data-act="start-mode" data-mode="' + mode + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + label + '</button>';
+  }
+
+  function startPicker() {
+    var unit = startUnit();
+    var unitOptions = UNITS.map(function (u) {
+      return '<option value="' + u.id + '"' + (unit && u.id === unit.id ? ' selected' : '') + '>'
+        + esc(u.title + ' · ' + u.count + '자') + '</option>';
+    }).join('');
+
+    var chars = unit ? unit.chars : [];
+    var posOptions = chars.map(function (entry, i) {
+      return '<option value="' + entry.id + '"' + (entry.id === S.startId ? ' selected' : '') + '>'
+        + esc((i + 1) + '번째 · ' + entry.char + ' (#' + entry.id + ')') + '</option>';
+    }).join('');
+
+    var entry = startEntry();
+    var preview = entry
+      ? '<div class="start-preview">'
+        + '<span class="start-preview-char" aria-hidden="true">' + esc(entry.char) + '</span>'
+        + '<span class="start-preview-text"><b>' + esc((unit ? unit.title + ' ' : '') + unitOrderLabel(entry)) + '</b>부터 시작 · #' + entry.id + '</span>'
+        + '</div>'
+      : '';
+
+    return '<div class="picker">'
+      + '<label class="picker-field"><span class="picker-label">목록</span>'
+      + '<span class="select-wrap"><select data-act="start-unit" aria-label="시작 목록">' + unitOptions + '</select></span>'
+      + '</label>'
+      + '<label class="picker-field"><span class="picker-label">시작 순서</span>'
+      + '<span class="select-wrap"><select data-act="start-pos" aria-label="시작 순서">' + posOptions + '</select></span>'
+      + '</label>'
+      + '</div>'
+      + preview;
+  }
+
+  function startBlock() {
+    var manual = S.startMode === START_MANUAL;
+    return '<div class="start-block">'
+      + '<div class="goal-head"><span class="label">시작 위치</span>'
+      + '<span class="goal-hint">오늘 학습할 첫 한자</span></div>'
+      + '<div class="segmented seg-start" role="group" aria-label="오늘의 학습 시작 위치">'
+      + startModeButton(START_CONTINUE, '이어서')
+      + startModeButton(START_MANUAL, '직접 선택')
+      + '</div>'
+      + (manual
+        ? startPicker()
+        : '<p class="start-note">아직 외우지 않은 첫 한자부터 오늘 목표만큼 이어서 학습해요.</p>')
+      + '</div>';
+  }
+
   /* ---------------- 홈 ---------------- */
   function unitCard(unit, doneInUnit) {
     var full = doneInUnit >= unit.count && unit.count > 0;
@@ -487,6 +614,7 @@
       + '<div class="goal-head"><span class="label">하루 목표</span><span class="goal-hint">10 ~ 100자</span></div>'
       + '<div class="chips" role="group" aria-label="하루 학습 목표">' + chips + '</div>'
       + '</div>'
+      + startBlock()
       + '<button class="btn-primary' + (achieved ? ' is-done' : '') + '" data-act="start-today">'
       + startLabel + (achieved ? ICON.check : ICON.arrow)
       + '</button>'
@@ -743,6 +871,39 @@
     toast('하루 목표를 ' + next + '자로 바꿨어요.');
   }
 
+  function setStartMode(mode) {
+    var next = mode === START_MANUAL ? START_MANUAL : START_CONTINUE;
+    if (next === S.startMode) return;
+    S.startMode = next;
+    saveStart();
+    rebuildToday();
+    paint(true);
+    toast(next === START_MANUAL
+      ? '직접 선택으로 바꿨어요. 시작할 목록과 순서를 골라 주세요.'
+      : '안 외운 첫 한자부터 이어서 학습해요.');
+  }
+
+  function setStartUnit(unitId) {
+    var unit = UNIT_BY_ID[unitId];
+    if (!unit || !unit.chars.length) return;
+    S.startMode = START_MANUAL;
+    S.startId = unit.chars[0].id;
+    saveStart();
+    rebuildToday();
+    paint(true);
+    toast('시작 위치를 ' + startPreview() + '로 잡았어요.');
+  }
+
+  function setStartPosition(charId) {
+    if (!CHAR_BY_ID[charId]) return;
+    S.startMode = START_MANUAL;
+    S.startId = charId;
+    saveStart();
+    rebuildToday();
+    paint(true);
+    toast('시작 위치를 ' + startPreview() + '로 잡았어요.');
+  }
+
   function startToday() {
     ensureToday();
     var done = S.daily.completedIds.length;
@@ -750,15 +911,7 @@
       toast('오늘 목표를 채웠어요. 하루 목표를 더 높이면 이어서 학습할 수 있어요.');
       return;
     }
-    var remaining = S.goal - done;
-    var completedMap = {};
-    S.daily.completedIds.forEach(function (id) { completedMap[id] = true; });
-
-    var ids = [];
-    for (var i = 0; i < ALL.length && ids.length < remaining; i++) {
-      var entry = ALL[i];
-      if (!learned[entry.id] && !completedMap[entry.id]) ids.push(entry.id);
-    }
+    var ids = buildSession(sessionStartId());
     if (!ids.length) {
       toast(learnedCount >= ALL.length ? '모든 한자를 암기 완료했어요.' : '미학습 한자가 남아 있지 않아요.');
       return;
@@ -878,6 +1031,9 @@
       case 'goal':
         setGoal(parseInt(btn.getAttribute('data-goal'), 10));
         break;
+      case 'start-mode':
+        setStartMode(btn.getAttribute('data-mode'));
+        break;
       case 'start-today':
         startToday();
         break;
@@ -931,6 +1087,14 @@
       default:
         break;
     }
+  });
+
+  app.addEventListener('change', function (event) {
+    var el = event.target;
+    if (!el || !el.getAttribute) return;
+    var act = el.getAttribute('data-act');
+    if (act === 'start-unit') setStartUnit(parseInt(el.value, 10));
+    else if (act === 'start-pos') setStartPosition(parseInt(el.value, 10));
   });
 
   document.addEventListener('keydown', function (event) {
